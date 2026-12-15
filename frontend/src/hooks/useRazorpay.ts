@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 declare global {
   interface Window {
-    Razorpay: any;
+    Razorpay: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on: (event: string, callback: (response: { error: { code?: string; description?: string; source?: string; step?: string; reason?: string } }) => void) => void;
+    };
   }
 }
 
@@ -85,7 +88,7 @@ export const useRazorpay = () => {
         theme: {
           color: options.theme?.color || '#000000'
         },
-        handler: function(response: any) {
+        handler: function(response: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) {
           console.log('✅ Razorpay: Payment successful', {
             paymentId: response.razorpay_payment_id,
             orderId: response.razorpay_order_id,
@@ -117,7 +120,7 @@ export const useRazorpay = () => {
 
       try {
         const razorpay = new window.Razorpay(razorpayOptions);
-        razorpay.on('payment.failed', function(response: any) {
+        razorpay.on('payment.failed', function(response: { error: { code?: string; description?: string; source?: string; step?: string; reason?: string } }) {
           console.error('❌ Razorpay: Payment failed', {
             code: response.error.code,
             description: response.error.description,

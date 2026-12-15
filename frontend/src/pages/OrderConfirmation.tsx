@@ -11,7 +11,7 @@ const OrderConfirmation = () => {
 
   // First try: fresh order passed from Checkout (immediate)
   // Fallback: look in context (in case user refreshes page)
-  const order = (state as { order?: any })?.order || 
+  const order = (state as { order?: (typeof orders)[number] })?.order || 
                 orders.find(o => o._id === orderId);
 
   if (!order) {
@@ -57,7 +57,7 @@ const OrderConfirmation = () => {
           </div>
 
           <div className="space-y-4 mb-6">
-            {order.items.map((item: any, index: number) => (
+            {order.items.map((item, index: number) => (
               <div key={index} className="flex gap-4">
                 <div className="w-20 h-20 bg-background overflow-hidden">
                   <img
