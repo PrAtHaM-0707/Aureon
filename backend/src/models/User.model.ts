@@ -6,15 +6,31 @@ export interface IUser {
   firstName: string;
   lastName: string;
   email: string;
-  password: string;
+  password?: string;
   role: 'user' | 'admin';
+  googleId?: string;
+  authProvider?: 'local' | 'google';
   avatar?: string;
+  phone?: string;
+  gender?: 'male' | 'female' | 'other' | 'prefer_not_to_say';
+  addresses?: Array<{
+    _id?: mongoose.Types.ObjectId;
+    name: string;
+    phone: string;
+    pincode: string;
+    address: string;
+    city: string;
+    state: string;
+    type: 'Home' | 'Work';
+    isDefault?: boolean;
+  }>;
   lastLogin?: Date;
   cart: Array<{
     product: mongoose.Types.ObjectId;
     size: number;
     quantity: number;
   }>;
+  wishlist?: mongoose.Types.ObjectId[];
 }
 
 export interface IUserMethods {
@@ -47,7 +63,7 @@ const userSchema = new mongoose.Schema<IUser, unknown, IUserMethods>(
     },
     password: {
       type: String,
-      required: true,
+      required: false,
       minlength: 6,
       select: false,
     },
@@ -56,7 +72,33 @@ const userSchema = new mongoose.Schema<IUser, unknown, IUserMethods>(
       enum: ['user', 'admin'],
       default: 'user',
     },
+    googleId: {
+      type: String,
+      sparse: true,
+    },
+    authProvider: {
+      type: String,
+      enum: ['local', 'google'],
+      default: 'local',
+    },
     avatar: String,
+    phone: { type: String, trim: true },
+    gender: {
+      type: String,
+      enum: ['male', 'female', 'other', 'prefer_not_to_say'],
+    },
+    addresses: [
+      {
+        name: { type: String, required: true, trim: true },
+        phone: { type: String, required: true, trim: true },
+        pincode: { type: String, required: true, trim: true },
+        address: { type: String, required: true, trim: true },
+        city: { type: String, required: true, trim: true },
+        state: { type: String, required: true, trim: true },
+        type: { type: String, enum: ['Home', 'Work'], default: 'Home' },
+        isDefault: { type: Boolean, default: false },
+      },
+    ],
     lastLogin: Date,
     cart: [
       {
@@ -65,13 +107,14 @@ const userSchema = new mongoose.Schema<IUser, unknown, IUserMethods>(
         quantity: { type: Number, required: true, min: 1, default: 1 },
       }
     ],
+    wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
   },
   { timestamps: true }
 );
 
 // Hash password
 userSchema.pre<UserDocument>('save', async function () {
-  if (!this.isModified('password')) return;
+  if (!this.password || !this.isModified('password')) return;
   const saltRounds = 12;
   this.password = await bcrypt.hash(this.password, saltRounds);
 });
@@ -80,6 +123,7 @@ userSchema.pre<UserDocument>('save', async function () {
 userSchema.methods.comparePassword = async function (
   candidatePassword: string
 ): Promise<boolean> {
+  if (!this.password) return false;
   return bcrypt.compare(candidatePassword, this.password);
 };
 

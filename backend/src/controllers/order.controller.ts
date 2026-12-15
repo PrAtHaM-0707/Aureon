@@ -15,12 +15,37 @@ export const createOrder = async (req: Request, res: Response) => {
     const user = await User.findById(req.user!.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    let total = 0;
+    if (!Array.isArray(req.body.items) || req.body.items.length === 0) {
+      return res.status(400).json({ message: 'Order must contain at least one item' });
+    }
+
+    if (!req.body.shippingAddress || typeof req.body.shippingAddress !== 'string' || !req.body.shippingAddress.trim()) {
+      return res.status(400).json({ message: 'Shipping address is required' });
+    }
+
+    let subtotal = 0;
+    const validatedItems = [];
     for (const item of req.body.items) {
+      const qty = Number(item.quantity);
+      if (!qty || qty < 1) {
+        return res.status(400).json({ message: 'Invalid item quantity' });
+      }
       const product = await Product.findById(item.productId);
       if (!product) return res.status(404).json({ message: 'Product not found' });
-      total += Number(product.price) * Number(item.quantity); // Fixed: explicit Number conversion
+      subtotal += Number(product.price) * qty;
+      validatedItems.push({
+        productId: product._id.toString(),
+        name: product.name,
+        size: Number(item.size),
+        quantity: qty,
+        price: Number(product.price),
+        image: product.image,
+      });
     }
+
+    const shipping = subtotal >= 100 ? 0 : 10;
+    const tax = subtotal * 0.08;
+    const total = Number((subtotal + shipping + tax).toFixed(2));
 
     const orderId = 'ORD-' + Date.now() + Math.random().toString(36).substr(2, 9).toUpperCase();
 
@@ -29,10 +54,11 @@ export const createOrder = async (req: Request, res: Response) => {
       user: req.user!.id,
       userEmail: user.email,
       userName: `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Customer',
-      items: req.body.items,
+      items: validatedItems,
       total,
-      shippingAddress: req.body.shippingAddress,
+      shippingAddress: req.body.shippingAddress.trim(),
       paymentMethod: req.body.paymentMethod,
+      paymentId: req.body.paymentId,
       status: 'pending',
       date: new Date(),
     });
@@ -53,8 +79,8 @@ export const createRazorpayOrder = async (req: Request, res: Response) => {
     }
 
     const razorpayOrder = await razorpay.orders.create({
-      amount: Math.round(Number(amount) * 100), // Fixed: ensure number
-      currency: 'INR',
+      amount: Math.round(Number(amount) * 100), // cents for USD
+      currency: 'USD',
       receipt: `receipt_${Date.now()}`,
     });
 
@@ -67,7 +93,7 @@ export const createRazorpayOrder = async (req: Request, res: Response) => {
 
 export const getOrders = async (req: Request, res: Response) => {
   try {
-    const orders = await Order.find({ user: req.user!.id }).sort({ createdAt: -1 });
+    const orders = await Order.find({ user: req.user!.id }).sort({ date: -1 });
     res.json({ success: true, orders });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });

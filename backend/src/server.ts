@@ -15,7 +15,9 @@ import logger from './utils/logger.js';
 dotenv.config();
 
 const app = express();
-connectDB();
+if (process.env.NODE_ENV !== 'test') {
+  connectDB();
+}
 
 app.use(helmet());
 app.use(
@@ -36,6 +38,10 @@ app.use((req, res, next) => {
   next();
 });
 
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'active', time: new Date() });
+});
+
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'active', time: new Date() });
 });
@@ -50,9 +56,13 @@ app.use('/api/cart', cartRoutes);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  logger.info(`🚀 Server running on port ${PORT}`);
-  logger.info(`📡 API available at http://localhost:${PORT}/api`);
-  logger.info(`🔐 JWT_SECRET configured: ${process.env.JWT_SECRET ? 'Yes' : 'No'}`);
-  logger.info(`🗄️  MongoDB URI configured: ${process.env.MONGODB_URI ? 'Yes' : 'No'}`);
-});
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(PORT, () => {
+    logger.info(`🚀 Server running on port ${PORT}`);
+    logger.info(`📡 API available at http://localhost:${PORT}/api`);
+    logger.info(`🔐 JWT_SECRET configured: ${process.env.JWT_SECRET ? 'Yes' : 'No'}`);
+    logger.info(`🗄️  MongoDB URI configured: ${process.env.MONGODB_URI ? 'Yes' : 'No'}`);
+  });
+}
+
+export default app;

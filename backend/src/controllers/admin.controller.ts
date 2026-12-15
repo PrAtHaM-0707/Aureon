@@ -43,7 +43,7 @@ export const getAllOrders = async (req: Request, res: Response) => {
   try {
     const orders = await Order.find()
       .populate('user', 'firstName lastName email')
-      .sort({ createdAt: -1 });
+      .sort({ date: -1 });
     res.json({ success: true, orders });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
