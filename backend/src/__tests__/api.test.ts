@@ -5,6 +5,7 @@ process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test_jwt_secret_for_vitest';
 process.env.RAZORPAY_KEY_ID = 'rzp_test_dummy';
 process.env.RAZORPAY_KEY_SECRET = 'rzp_secret_dummy';
+process.env.REDIS_URL = 'redis://localhost:6379';
 
 let app: typeof import('../server').default;
 

@@ -8,7 +8,7 @@ let redisClient: Redis | null = null;
 
 const getRedisClient = (): Redis => {
   if (!redisClient) {
-    let redisUrl = process.env.REDIS_URL!;
+    let redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
     
     if (redisUrl.includes('upstash.io') && redisUrl.startsWith('redis://')) {
       logger.info('🔒 Upgrading Upstash connection to TLS (rediss://)...');
