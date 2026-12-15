@@ -3,19 +3,34 @@ import api from '@/lib/api';
 
 // const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
+export interface UserAddress {
+  _id?: string;
+  name: string;
+  phone: string;
+  pincode: string;
+  address: string;
+  city: string;
+  state: string;
+  type: 'Home' | 'Work';
+  isDefault?: boolean;
+}
+
 interface User {
   _id: string;
   email: string;
   firstName: string;
   lastName: string;
   role: string;
+  phone?: string;
+  gender?: 'male' | 'female' | 'other' | 'prefer_not_to_say';
+  addresses?: UserAddress[];
 }
 
 interface Order {
   _id: string;
   orderId: string;
   date: string;
-  status: 'processing' | 'shipped' | 'delivered' | 'cancelled';
+  status: 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'pending';
   items: Array<{
     productId: string;
     name: string;
@@ -26,6 +41,8 @@ interface Order {
   }>;
   total: number;
   shippingAddress: string;
+  paymentMethod?: string;
+  paymentId?: string;
 }
 
 interface AuthContextType {
@@ -33,12 +50,23 @@ interface AuthContextType {
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string, firstName: string, lastName: string) => Promise<void>;
+  googleLogin: (credential: string) => Promise<void>;
   logout: () => void;
   updateProfile: (data: Partial<User>) => void;
   orders: Order[];
+  refreshOrders: () => Promise<void>;
   addOrder: (order: Omit<Order, '_id' | 'date'>) => Promise<string>;
   loading: boolean;
 }
+
+const extractErrorMessage = (err: unknown, fallback: string): string => {
+  if (typeof err === 'object' && err !== null && 'response' in err) {
+    const response = (err as { response?: { data?: { message?: string; errors?: Array<{ message?: string }> } } }).response;
+    const serverMessage = response?.data?.message || response?.data?.errors?.[0]?.message;
+    if (serverMessage) return serverMessage;
+  }
+  return err instanceof Error ? err.message : fallback;
+};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -96,8 +124,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(userData);
       // fetchOrders will be triggered by useEffect above
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Login failed';
-      throw new Error(message);
+      throw new Error(extractErrorMessage(err, 'Login failed'));
     }
   };
 
@@ -114,8 +141,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(userData);
       // fetchOrders will be triggered by useEffect
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Signup failed';
-      throw new Error(message);
+      throw new Error(extractErrorMessage(err, 'Signup failed'));
+    }
+  };
+
+  const googleLogin = async (credential: string) => {
+    try {
+      const { data } = await api.post('/auth/google', { credential });
+      const { token, user: userData } = data;
+      localStorage.setItem('token', token);
+      setUser(userData);
+    } catch (err: unknown) {
+      throw new Error(extractErrorMessage(err, 'Google sign-in failed'));
     }
   };
 
@@ -152,9 +189,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isAuthenticated: !!user,
       login,
       signup,
+      googleLogin,
       logout,
       updateProfile,
       orders,
+      refreshOrders: fetchOrders,
       addOrder,
       loading,
     }}>

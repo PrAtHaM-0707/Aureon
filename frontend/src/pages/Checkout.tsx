@@ -1,11 +1,18 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ChevronLeft, CreditCard } from 'lucide-react';
+import { ChevronLeft, CreditCard, MapPin, Plus, Check, Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import Layout from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { useCart } from '@/context/CartContext';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, UserAddress } from '@/context/AuthContext';
 import { useRazorpay } from '@/hooks/useRazorpay';
 import { toast } from '@/hooks/use-toast';
 import api from '@/lib/api';
@@ -14,9 +21,14 @@ import { AxiosError } from 'axios';
 const Checkout = () => {
   const navigate = useNavigate();
   const { items, totalPrice, clearCart } = useCart();
-  const { user } = useAuth();
+  const { user, refreshOrders } = useAuth();
   const { initiatePayment, isLoaded, isLoading } = useRazorpay();
   const [isProcessing, setIsProcessing] = useState(false);
+  const [paymentStatus, setPaymentStatus] = useState<'idle' | 'verifying' | 'success' | 'failed' | 'cancelled'>('idle');
+  const [confirmedOrder, setConfirmedOrder] = useState<{ _id: string; orderId: string; total: number } | null>(null);
+  const [paymentError, setPaymentError] = useState<string>('');
+  const [isAddressSheetOpen, setIsAddressSheetOpen] = useState(false);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
     email: user?.email || '',
@@ -26,12 +38,35 @@ const Checkout = () => {
     city: '',
     state: '',
     zipCode: '',
-    phone: ''
+    phone: user?.phone || ''
   });
+
+  const applySavedAddress = (addr: UserAddress) => {
+    const parts = addr.name.trim().split(/\s+/);
+    setFormData((prev) => ({
+      ...prev,
+      firstName: parts[0] || prev.firstName,
+      lastName: parts.slice(1).join(' ') || prev.lastName,
+      address: addr.address,
+      city: addr.city,
+      state: addr.state,
+      zipCode: addr.pincode,
+      phone: addr.phone,
+    }));
+    setSelectedAddressId(addr._id || `${addr.name}-${addr.pincode}`);
+  };
+
+  useEffect(() => {
+    if (user?.addresses && user.addresses.length > 0 && !formData.address) {
+      const defaultAddr =
+        user.addresses.find((a) => a.isDefault) || user.addresses[0];
+      applySavedAddress(defaultAddr);
+    }
+  }, [user]);
 
   const shipping = totalPrice >= 100 ? 0 : 10;
   const tax = totalPrice * 0.08;
-  const total = totalPrice + shipping + tax;
+  const total = Number((totalPrice + shipping + tax).toFixed(2));
 
   const handlePayment = async () => {
     if (items.length === 0) {
@@ -69,7 +104,7 @@ const Checkout = () => {
 
       const result = await initiatePayment({
         amount: total,
-        currency: 'INR',
+        currency: 'USD',
         name: 'Aureon',
         description: `Order ${order.orderId}`,
         orderId: razorpayOrderId,
@@ -82,22 +117,28 @@ const Checkout = () => {
       });
 
       if (result.success) {
+        setPaymentStatus('verifying');
         await api.patch(`/orders/${order._id}/payment`, {
           paymentId: result.paymentId
         });
 
+        await refreshOrders();
         clearCart();
+        setConfirmedOrder(order);
+        setPaymentStatus('success');
         toast({ title: "Payment successful!", description: `Order ${order.orderId} confirmed` });
-        navigate(`/order-confirmation/${order._id}`, { 
-  state: { order } 
-});
       } else {
-        toast({ title: "Payment failed", description: result.error || "Please try again", variant: "destructive" });
+        const isCancelled = result.error?.toLowerCase().includes('cancel');
+        setPaymentError(result.error || "Payment was not completed.");
+        setPaymentStatus(isCancelled ? 'cancelled' : 'failed');
+        toast({ title: isCancelled ? "Payment cancelled" : "Payment failed", description: result.error || "Please try again", variant: "destructive" });
       }
     } catch (err) {
       const error = err as AxiosError<{ message?: string }>;
       const errorMessage = error.response?.data?.message || "Checkout failed. Please try again.";
       console.error('Checkout error:', err);
+      setPaymentError(errorMessage);
+      setPaymentStatus('failed');
       toast({
         title: "Error",
         description: errorMessage,
@@ -107,6 +148,66 @@ const Checkout = () => {
       setIsProcessing(false);
     }
   };
+
+  if (paymentStatus !== 'idle') {
+    return (
+      <Layout>
+        <div className="container mx-auto px-4 py-20 max-w-lg text-center">
+          {paymentStatus === 'verifying' && (
+            <div className="bg-secondary p-10 space-y-4">
+              <Loader2 className="h-12 w-12 animate-spin mx-auto text-foreground" />
+              <h1 className="text-2xl font-bold">Verifying Payment...</h1>
+              <p className="text-sm text-muted-foreground">
+                Please wait while we confirm your payment and finalize your order.
+              </p>
+            </div>
+          )}
+
+          {paymentStatus === 'success' && confirmedOrder && (
+            <div className="bg-secondary p-10 space-y-5">
+              <CheckCircle2 className="h-14 w-14 mx-auto text-green-600" />
+              <h1 className="text-2xl font-bold">Payment Successful!</h1>
+              <p className="text-sm text-muted-foreground">
+                Thank you for your purchase. Order <span className="font-semibold text-foreground">{confirmedOrder.orderId}</span> has been confirmed.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <Button className="flex-1" onClick={() => navigate('/orders')}>
+                  View Order History
+                </Button>
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => navigate(`/order-confirmation/${confirmedOrder._id}`, { state: { order: confirmedOrder } })}
+                >
+                  Order Details
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {(paymentStatus === 'failed' || paymentStatus === 'cancelled') && (
+            <div className="bg-secondary p-10 space-y-5">
+              <XCircle className="h-14 w-14 mx-auto text-destructive" />
+              <h1 className="text-2xl font-bold">
+                {paymentStatus === 'cancelled' ? 'Payment Cancelled' : 'Payment Failed'}
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                {paymentError || 'Your payment could not be completed. No amount was charged.'}
+              </p>
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <Button className="flex-1" onClick={() => setPaymentStatus('idle')}>
+                  Try Again
+                </Button>
+                <Button variant="outline" className="flex-1" onClick={() => navigate('/cart')}>
+                  Back to Cart
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </Layout>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -145,7 +246,17 @@ const Checkout = () => {
               />
             </div>
             <div>
-              <h2 className="text-lg font-bold mb-4">Shipping Address</h2>
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-bold">Shipping Address</h2>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsAddressSheetOpen(true)}
+                >
+                  Change
+                </Button>
+              </div>
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <Input placeholder="First name" value={formData.firstName} onChange={(e) => setFormData({ ...formData, firstName: e.target.value })} />
@@ -219,6 +330,82 @@ const Checkout = () => {
           </div>
         </div>
       </div>
+
+      {/* Left-to-Right Saved Address Slider */}
+      <Sheet open={isAddressSheetOpen} onOpenChange={setIsAddressSheetOpen}>
+        <SheetContent side="left" className="w-full sm:max-w-md overflow-y-auto">
+          <SheetHeader className="mb-6">
+            <SheetTitle className="flex items-center gap-2">
+              <MapPin className="h-5 w-5" />
+              Select Delivery Address
+            </SheetTitle>
+            <SheetDescription>
+              Choose from your saved addresses or add a new one.
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="space-y-4">
+            {user?.addresses && user.addresses.length > 0 ? (
+              user.addresses.map((addr, idx) => {
+                const addrKey = addr._id || `${addr.name}-${addr.pincode}`;
+                const isSelected = selectedAddressId === addrKey;
+                return (
+                  <button
+                    key={addrKey || idx}
+                    type="button"
+                    onClick={() => {
+                      applySavedAddress(addr);
+                      setIsAddressSheetOpen(false);
+                    }}
+                    className={`w-full text-left p-4 border transition-colors ${
+                      isSelected
+                        ? 'border-foreground bg-secondary'
+                        : 'border-border hover:border-foreground/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-sm">{addr.name}</span>
+                        <span className="text-xs px-2 py-0.5 bg-secondary font-medium">
+                          {addr.type}
+                        </span>
+                        {addr.isDefault && (
+                          <span className="text-xs px-2 py-0.5 bg-foreground text-background font-medium">
+                            Default
+                          </span>
+                        )}
+                      </div>
+                      {isSelected && <Check className="h-4 w-4 shrink-0" />}
+                    </div>
+                    <p className="text-xs text-muted-foreground mb-1">{addr.phone}</p>
+                    <p className="text-sm">
+                      {addr.address}, {addr.city}, {addr.state} -{' '}
+                      <span className="font-medium">{addr.pincode}</span>
+                    </p>
+                  </button>
+                );
+              })
+            ) : (
+              <p className="text-sm text-muted-foreground py-4">
+                You don&apos;t have any saved addresses yet.
+              </p>
+            )}
+
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => {
+                setIsAddressSheetOpen(false);
+                navigate('/addresses');
+              }}
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Add New Address
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
     </Layout>
   );
 };

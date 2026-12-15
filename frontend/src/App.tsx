@@ -18,7 +18,8 @@ import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import ForgotPassword from "./pages/ForgotPassword";
 import Profile from "./pages/Profile";
-import Settings from "./pages/Settings";
+import Addresses from "./pages/Addresses";
+import Wishlist from "./pages/Wishlist";
 import NotFound from "./pages/NotFound";
 //import AdminLogin from "./pages/admin/AdminLogin.txt";
 import AdminDashboard from "./pages/admin/AdminDashboard";
@@ -51,7 +52,8 @@ const App = () => (
                   <Route path="/signup" element={<Signup />} />
                   <Route path="/forgot-password" element={<ForgotPassword />} />
                   <Route path="/profile" element={<Profile />} />
-                  <Route path="/settings" element={<Settings />} />
+                  <Route path="/addresses" element={<Addresses />} />
+                  <Route path="/wishlist" element={<Wishlist />} />
                   {/* <Route path="/admin/login" element={<AdminLogin />} /> */}
                   <Route path="/admin" element={<AdminDashboard />} />
                   <Route path="/admin/products" element={<AdminProducts />} />

@@ -17,9 +17,11 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 
+import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
+
 const loginSchema = z.object({
-  email: z.string().email({ message: "Invalid email address" }),
-  password: z.string().min(6, { message: "Password must be at least 6 characters" }),
+  email: z.string().trim().email({ message: "Please enter a valid email address" }),
+  password: z.string().min(1, { message: "Password is required" }),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
@@ -48,8 +50,8 @@ const Login = () => {
       navigate('/');
     } catch (error) {
       toast({
-        title: "Error",
-        description: "Invalid email or password",
+        title: "Sign In Failed",
+        description: error instanceof Error ? error.message : "Invalid email or password",
         variant: "destructive"
       });
     } finally {
@@ -102,6 +104,17 @@ const Login = () => {
             </Button>
           </form>
         </Form>
+
+        <div className="relative my-6">
+          <div className="absolute inset-0 flex items-center">
+            <span className="w-full border-t" />
+          </div>
+          <div className="relative flex justify-center text-xs uppercase">
+            <span className="bg-background px-2 text-muted-foreground">Or continue with</span>
+          </div>
+        </div>
+
+        <GoogleSignInButton mode="signin" />
 
         <div className="mt-6 text-center text-sm">
           <p className="text-muted-foreground">

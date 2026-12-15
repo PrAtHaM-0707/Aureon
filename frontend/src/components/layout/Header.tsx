@@ -30,8 +30,9 @@ const Header = () => {
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
-          <Link to="/" className="text-xl font-bold tracking-tighter">
-            Aureon
+          <Link to="/" className="flex items-center gap-2 text-xl font-bold tracking-tighter">
+            <img src="/logo.png" alt="Aureon Logo" className="h-9 w-9 object-contain" />
+            <span>Aureon</span>
           </Link>
 
           {/* Desktop Navigation */}
@@ -59,12 +60,19 @@ const Header = () => {
               <Search className="h-5 w-5" />
             </button>
 
-            <Link
-              to={isAuthenticated ? "/profile" : "/login"}
-              className="p-2 hover:bg-secondary rounded-full transition-colors"
-            >
-              <User className="h-5 w-5" />
-            </Link>
+            {isAuthenticated ? (
+              <Link
+                to="/profile"
+                className="p-2 hover:bg-secondary rounded-full transition-colors"
+                title="Profile"
+              >
+                <User className="h-5 w-5" />
+              </Link>
+            ) : (
+              <Button asChild variant="outline" size="sm">
+                <Link to="/login">Login / Sign Up</Link>
+              </Button>
+            )}
 
             {isAdmin && (
               <Link

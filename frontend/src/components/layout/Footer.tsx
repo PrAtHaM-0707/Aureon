@@ -2,12 +2,15 @@ import { Link } from 'react-router-dom';
 
 const Footer = () => {
   return (
-    <footer className="bg-foreground text-background py-16">
+    <footer className="bg-foreground text-background py-8">
       <div className="container mx-auto px-4">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-12">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
           {/* Brand */}
           <div className="space-y-4">
-            <h3 className="text-2xl font-bold tracking-tighter">Aureon</h3>
+            <div className="flex items-center gap-2">
+              <img src="/logo.png" alt="Aureon Logo" className="h-9 w-9 object-contain" />
+              <h3 className="text-2xl font-bold tracking-tighter">Aureon</h3>
+            </div>
             <p className="text-background/70 text-sm">
               Premium sneakers for every style. Authentic products, fast shipping.
             </p>
@@ -90,7 +93,7 @@ const Footer = () => {
           </div>
         </div>
 
-        <div className="mt-12 pt-8 border-t border-background/20 flex flex-col md:flex-row justify-between items-center gap-4">
+        <div className="mt-6 pt-4 border-t border-background/20 flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-sm text-background/50">
             © 2024 Aureon. All rights reserved.
           </p>

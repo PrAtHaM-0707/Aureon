@@ -1,34 +1,55 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { User, Package, Settings, LogOut } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Trash2 } from "lucide-react";
 import Layout from "@/components/layout/Layout";
+import { AccountSidebar } from "@/components/layout/AccountSidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "@/hooks/use-toast";
 import api from "@/lib/api";
 import { AxiosError } from "axios";
 
+const genderLabels: Record<string, string> = {
+  male: "Male",
+  female: "Female",
+  other: "Other",
+  prefer_not_to_say: "Prefer not to say",
+};
+
 const Profile = () => {
   const navigate = useNavigate();
-  const { user, isAuthenticated, updateProfile, logout, orders, loading } =
-    useAuth();
+  const { user, isAuthenticated, updateProfile, logout, loading } = useAuth();
 
   const [isEditing, setIsEditing] = useState(false);
-
+  const [isDeleting, setIsDeleting] = useState(false);
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
     email: "",
+    phone: "",
+    gender: "",
   });
 
-  // Sync formData with user whenever user changes (on load, login, update, etc.)
   useEffect(() => {
     if (user) {
       setFormData({
         firstName: user.firstName || "",
         lastName: user.lastName || "",
         email: user.email || "",
+        phone: user.phone || "",
+        gender: user.gender || "",
       });
     }
   }, [user]);
@@ -49,15 +70,24 @@ const Profile = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (formData.phone && !/^[0-9]{10}$/.test(formData.phone.trim())) {
+      toast({
+        title: "Invalid Mobile Number",
+        description: "Mobile number must be 10 digits.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     try {
-      const res = await api.patch('/auth/update-profile', {
+      const res = await api.patch("/auth/update-profile", {
         firstName: formData.firstName,
         lastName: formData.lastName,
+        phone: formData.phone.trim(),
+        gender: formData.gender || undefined,
       });
 
-      // Update context with fresh data from server
       updateProfile(res.data.user);
-
       setIsEditing(false);
       toast({
         title: "Profile updated",
@@ -65,11 +95,12 @@ const Profile = () => {
       });
     } catch (err: unknown) {
       let message = "Failed to update profile";
-
       if (err instanceof AxiosError) {
-        message = err.response?.data?.message || message;
+        message =
+          err.response?.data?.message ||
+          err.response?.data?.errors?.[0]?.message ||
+          message;
       }
-
       toast({
         title: "Error",
         description: message,
@@ -78,37 +109,55 @@ const Profile = () => {
     }
   };
 
-  const handleLogout = () => {
-    logout();
-    toast({
-      title: "Signed out",
-      description: "You've been successfully signed out.",
-    });
-    navigate("/");
-  };
-
   const handleEditClick = () => {
-    // Ensure form is populated with latest user data when opening edit mode
     if (user) {
       setFormData({
         firstName: user.firstName || "",
         lastName: user.lastName || "",
         email: user.email || "",
+        phone: user.phone || "",
+        gender: user.gender || "",
       });
     }
     setIsEditing(true);
   };
 
   const handleCancel = () => {
-    // Reset form to current user values
     if (user) {
       setFormData({
         firstName: user.firstName || "",
         lastName: user.lastName || "",
         email: user.email || "",
+        phone: user.phone || "",
+        gender: user.gender || "",
       });
     }
     setIsEditing(false);
+  };
+
+  const handleDeleteAccount = async () => {
+    setIsDeleting(true);
+    try {
+      await api.delete("/auth/delete-account");
+      logout();
+      toast({
+        title: "Account deleted",
+        description: "Your account and orders have been permanently deleted.",
+      });
+      navigate("/");
+    } catch (err: unknown) {
+      let message = "Failed to delete account";
+      if (err instanceof AxiosError) {
+        message = err.response?.data?.message || message;
+      }
+      toast({
+        title: "Error",
+        description: message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -117,72 +166,36 @@ const Profile = () => {
         <h1 className="text-3xl font-bold mb-8">My Account</h1>
 
         <div className="grid lg:grid-cols-4 gap-8">
-          {/* Sidebar */}
-          <div className="lg:col-span-1">
-            <nav className="space-y-2">
-              <Link
-                to="/profile"
-                className="flex items-center gap-3 p-3 bg-secondary font-medium"
-              >
-                <User className="h-5 w-5" />
-                Profile
-              </Link>
-              <Link
-                to="/orders"
-                className="flex items-center gap-3 p-3 hover:bg-secondary transition-colors"
-              >
-                <Package className="h-5 w-5" />
-                Orders
-              </Link>
-              <Link
-                to="/settings"
-                className="flex items-center gap-3 p-3 hover:bg-secondary transition-colors"
-              >
-                <Settings className="h-5 w-5" />
-                Settings
-              </Link>
-              <button
-                onClick={handleLogout}
-                className="flex items-center gap-3 p-3 w-full text-left hover:bg-secondary transition-colors text-destructive"
-              >
-                <LogOut className="h-5 w-5" />
-                Sign Out
-              </button>
-            </nav>
-          </div>
+          <AccountSidebar />
 
-          {/* Main Content */}
-          <div className="lg:col-span-3">
-            <div className="bg-secondary p-8">
-              <div className="flex items-center justify-between mb-8">
+          <div className="lg:col-span-3 space-y-8">
+            <div className="bg-secondary p-6 md:p-8">
+              <div className="flex items-center justify-between mb-6">
                 <h2 className="text-xl font-bold">Profile Information</h2>
                 {!isEditing && (
-                  <Button variant="outline" onClick={handleEditClick}>
+                  <Button variant="outline" size="sm" onClick={handleEditClick}>
                     Edit Profile
                   </Button>
                 )}
               </div>
 
               {isEditing ? (
-                <form onSubmit={handleSubmit} className="space-y-6">
-                  <div className="grid md:grid-cols-2 gap-4">
+                <form onSubmit={handleSubmit} className="space-y-5">
+                  <div className="grid sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium mb-2">
+                      <label className="block text-sm font-medium mb-1.5">
                         First Name
                       </label>
                       <Input
                         value={formData.firstName}
                         onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            firstName: e.target.value,
-                          })
+                          setFormData({ ...formData, firstName: e.target.value })
                         }
                         required
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium mb-2">
+                      <label className="block text-sm font-medium mb-1.5">
                         Last Name
                       </label>
                       <Input
@@ -194,8 +207,9 @@ const Profile = () => {
                       />
                     </div>
                   </div>
+
                   <div>
-                    <label className="block text-sm font-medium mb-2">
+                    <label className="block text-sm font-medium mb-1.5">
                       Email
                     </label>
                     <Input
@@ -208,7 +222,46 @@ const Profile = () => {
                       Email cannot be changed
                     </p>
                   </div>
-                  <div className="flex gap-4">
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium mb-1.5">
+                        Mobile Number
+                      </label>
+                      <Input
+                        type="tel"
+                        placeholder="10-digit mobile number"
+                        maxLength={10}
+                        value={formData.phone}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            phone: e.target.value.replace(/\D/g, ""),
+                          })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium mb-1.5">
+                        Gender
+                      </label>
+                      <select
+                        value={formData.gender}
+                        onChange={(e) =>
+                          setFormData({ ...formData, gender: e.target.value })
+                        }
+                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <option value="">Select gender</option>
+                        <option value="male">Male</option>
+                        <option value="female">Female</option>
+                        <option value="other">Other</option>
+                        <option value="prefer_not_to_say">Prefer not to say</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-3 pt-2">
                     <Button type="submit">Save Changes</Button>
                     <Button
                       type="button"
@@ -220,69 +273,76 @@ const Profile = () => {
                   </div>
                 </form>
               ) : (
-                <div className="space-y-6">
-                  <div className="grid md:grid-cols-2 gap-6">
-                    <div>
-                      <p className="text-sm text-muted-foreground mb-1">
-                        First Name
-                      </p>
-                      <p className="font-medium">{user?.firstName}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground mb-1">
-                        Last Name
-                      </p>
-                      <p className="font-medium">{user?.lastName}</p>
-                    </div>
+                <div className="grid sm:grid-cols-2 gap-6">
+                  <div>
+                    <p className="text-sm text-muted-foreground mb-1">First Name</p>
+                    <p className="font-medium">{user?.firstName}</p>
                   </div>
                   <div>
+                    <p className="text-sm text-muted-foreground mb-1">Last Name</p>
+                    <p className="font-medium">{user?.lastName}</p>
+                  </div>
+                  <div className="sm:col-span-2">
                     <p className="text-sm text-muted-foreground mb-1">Email</p>
                     <p className="font-medium">{user?.email}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground mb-1">
+                      Mobile Number
+                    </p>
+                    <p className="font-medium">
+                      {user?.phone || (
+                        <span className="text-muted-foreground">Not added</span>
+                      )}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground mb-1">Gender</p>
+                    <p className="font-medium">
+                      {user?.gender ? (
+                        genderLabels[user.gender] || user.gender
+                      ) : (
+                        <span className="text-muted-foreground">Not specified</span>
+                      )}
+                    </p>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Recent Orders */}
-            <div className="mt-8">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-bold">Recent Orders</h2>
-                <Link
-                  to="/orders"
-                  className="text-sm underline underline-offset-4 hover:text-muted-foreground"
-                >
-                  View All
-                </Link>
+            {/* Danger Zone */}
+            <div className="bg-secondary p-6 md:p-8 border border-destructive/30">
+              <div className="flex items-center gap-3 mb-3">
+                <Trash2 className="h-5 w-5 text-destructive" />
+                <h2 className="text-xl font-bold text-destructive">Danger Zone</h2>
               </div>
+              <p className="text-sm text-muted-foreground mb-5">
+                Once you delete your account, all of your profile data, saved addresses, wishlist, and order history will be permanently removed. This action cannot be undone.
+              </p>
 
-              {orders.length === 0 ? (
-                <div className="bg-secondary p-8 text-center">
-                  <Package className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-                  <p className="text-muted-foreground">No orders yet</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {orders.slice(0, 3).map((order) => (
-                    <div
-                      key={order._id}
-                      className="bg-secondary p-4 flex items-center justify-between"
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button variant="destructive">Delete Account</Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This action cannot be undone. This will permanently delete your Aureon account, saved addresses, wishlist, and all associated order history.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={handleDeleteAccount}
+                      disabled={isDeleting}
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                     >
-                      <div>
-                        <p className="font-medium">{order.orderId || order._id}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {new Date(order.date).toLocaleDateString()}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-medium">${order.total.toFixed(2)}</p>
-                        <p className="text-sm text-muted-foreground capitalize">
-                          {order.status}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                      {isDeleting ? "Deleting..." : "Yes, delete my account"}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </div>
           </div>
         </div>
